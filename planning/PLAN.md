@@ -454,3 +454,59 @@ The container is designed to deploy to AWS App Runner, Render, or any container 
 - Portfolio visualization: heatmap renders with correct colors, P&L chart has data points
 - AI chat (mocked): send a message, receive a response, trade execution appears inline
 - SSE resilience: disconnect and verify reconnection
+
+---
+
+## 13. Review: Questions, Clarifications & Simplification Opportunities
+
+*Added during doc review (2026-10-30). Each item is phrased so the owning agent can resolve it and fold the answer back into the relevant section above.*
+
+### 13.1 Gaps that will block or confuse implementation
+
+1. **"Daily change %" has no defined baseline.** The simulator has no market open or previous close. Proposal: use the seed price (or the first price seen since backend start) as the baseline, and add `session_open` to the price cache / SSE payload so every client agrees on it. With Massive, use the previous close from the snapshot response.
+2. **Which tickers get priced?** §6 says the SSE stream covers "tickers known to the system", which effectively means the watchlist. If a user holds a position and then removes that ticker from the watchlist, the position loses its price and P&L breaks. Proposal: tracked tickers = watchlist ∪ open positions. A ticker leaves the market data source only when it is in neither.
+3. **Adding an arbitrary ticker.** What happens for `POST /api/watchlist {ticker: "ZZZZ"}`?
+   - Simulator: which seed price, drift and volatility does an unknown symbol get (random in a range? a fixed default?)
+   - Massive: is an invalid symbol rejected (by validating against the API) or added and left without a price forever?
+   - Normalization: uppercase, strip whitespace, allowed pattern (e.g. `^[A-Z.]{1,10}$`).
+4. **Trading a ticker with no cached price.** This can happen right after an add, or on the Massive free tier before the first poll. Proposal: reject with 400 "no price available yet".
+5. **API response shapes are undefined.** §8 lists paths but not payloads for `/api/portfolio`, `/api/portfolio/history`, `/api/watchlist`, `/api/chat`, or errors. The frontend and backend agents work in parallel, so this is the most important contract to pin down. Proposal: add a short JSON example per endpoint, plus one standard error shape (FastAPI's `{"detail": "..."}` is fine).
+6. **SSE event format.** The completed market data code already defines it (`PriceUpdate`: ticker, price, previous_price, timestamp, change, direction). §6 should either link to that or copy the exact wire format, including whether one SSE event carries one ticker or a batch.
+7. **Fractional shares and float precision.** Questions:
+   - Is there a minimum quantity, and how many decimal places are allowed?
+   - When is a position considered closed (`quantity <= 1e-9` → delete the row)?
+   - Is cash rounded to cents on every trade?
+   - Proposal: round quantities to 4 dp and money to 2 dp at the API boundary.
+8. **Average cost rules.** State the rules explicitly. Buys use a weighted average. Sells leave `avg_cost` unchanged. A full sell deletes the row, and a later re-buy starts fresh. Realized P&L is not tracked (it is derivable from `trades` if ever needed). Is that intended?
+9. **How the header's live portfolio value is computed.** Is it calculated client-side from SSE prices × positions, or does the client re-poll `/api/portfolio`? Proposal: client-side, using positions from `/api/portfolio` refreshed after each trade or chat action.
+10. **Chat flow details:**
+    - How many past messages go into the prompt (e.g. last 20)?
+    - Execution order when a response has several actions (watchlist changes first, then trades in listed order?). Is each trade independent, so one failure doesn't roll back the others?
+    - What happens on an LLM timeout or malformed JSON? Proposal: return a friendly assistant message, execute nothing, and still store the user message.
+    - Define the JSON shape of `chat_messages.actions` (e.g. `{"trades":[{...,"status":"executed"|"failed","error":...}],"watchlist_changes":[...]}`) so the frontend can render inline confirmations.
+11. **LLM mock behaviour.** E2E tests need to know exactly what the mock returns. Proposal: a keyword rule, e.g. a message containing "buy" returns a trade `{AAPL, buy, 1}` and anything else returns a plain message. Document it here so the test agent and the backend agent match.
+12. **DB location outside Docker.** Specify a `DB_PATH` env var (default `<repo>/db/finally.db`) so local `uv run` and the container behave the same. Also pick one init point: FastAPI lifespan startup is simpler than "on first request".
+13. **Timestamps.** State that all timestamps are ISO-8601 UTC, written by the backend.
+
+### 13.2 Inconsistencies
+
+- **Charting libraries.** §10 says "Canvas-based ... preferred (Lightweight Charts or Recharts)", but Recharts renders SVG, not canvas. Lightweight Charts also has no treemap. Proposal: use Lightweight Charts for the main and P&L charts, and a simple custom flexbox/CSS-grid or small SVG treemap for the heatmap. Alternatively, use Recharts for everything (its performance is fine at this data volume).
+- **`users_profile` and `user_id`.** §7 says "all tables include a `user_id` column", but `users_profile` uses `id` as the user key. This is harmless, but the sentence should say "all tables except `users_profile`".
+- **`.env` loading.** §5 says the `.env` is "mounted into the container or read via `--env-file`". Pick `--env-file` (which the §11 run command already uses) and drop the mount option.
+- **Massive cadence and the UX.** On the free tier, prices update every 15 s. Flash animations and sparklines will feel static, and "~500ms" in §6 only applies to the simulator. Worth one sentence so nobody files it as a bug.
+
+### 13.3 Risks worth a sentence in the plan
+
+- **Unauthenticated cloud deployment.** §11 mentions App Runner and Render. A public deployment would let anyone trade, and anyone could spend the owner's OpenRouter credits through `/api/chat`. Add a warning, or a simple shared-secret option, if cloud deployment stays in scope.
+- **Concurrent writes.** A manual trade and a chat-initiated trade could interleave. Run each trade's read-check-write in a single SQLite transaction (`BEGIN IMMEDIATE`).
+- **Snapshot growth.** At one row per 30 s, `portfolio_snapshots` grows by about 2,900 rows a day. That is fine for SQLite, but `/api/portfolio/history` should cap or downsample (e.g. return at most 500 points). Also record one snapshot at startup so the P&L chart isn't empty on first launch.
+- **Sparkline memory.** Cap the per-ticker client buffer (e.g. the last 200 points).
+
+### 13.4 Opportunities to simplify
+
+1. **Drop `docker-compose.yml` at the root.** The start/stop scripts already wrap `docker run`, so a second way to launch the app is extra surface for students. Keep compose only in `test/`.
+2. **Drop the Terraform/`deploy/` stretch goal**, or move it to a separate "future" doc. It isn't part of the core build.
+3. **Use natural keys instead of UUIDs where rows are unique per user.** `watchlist` and `positions` could use `PRIMARY KEY (user_id, ticker)` and drop the UUID `id` and the separate UNIQUE constraint. Upserts become trivial (`INSERT ... ON CONFLICT`).
+4. **Fold the 30 s snapshot task into an existing loop.** For example, the SSE/market loop could record a snapshot every Nth tick instead of running another background task.
+5. **Simplify or cut the SSE resilience E2E test.** Reliably dropping a connection inside Playwright is fiddly. A unit test of the status indicator's state transitions, plus EventSource's built-in retry, gives most of the value.
+6. **Simplify the trade bar.** Pre-fill the ticker field from the selected watchlist ticker. That removes most manual typing and the validation UX for unknown tickers in the trade bar.
