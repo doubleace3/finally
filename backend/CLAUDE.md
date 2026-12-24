@@ -7,6 +7,28 @@ cd backend
 uv sync --extra dev   # Install all dependencies including test/lint tools
 ```
 
+## Running the App
+
+```bash
+uv run uvicorn --factory app.main:create_app_from_env --port 8000 --timeout-graceful-shutdown 3
+```
+
+The shutdown timeout matters: without it, uvicorn waits for open SSE streams to end.
+
+## Application Structure
+
+- `app/main.py` — `create_app()` wires everything together; its lifespan initializes the database, starts the market data source and records portfolio snapshots
+- `app/portfolio.py` — valuation, `execute_trade()`, history. Raises `TradeError` with a user-facing message (HTTP 400)
+- `app/watchlist.py` — watchlist changes and `sync_tracked_ticker()`
+- `app/routes/` — thin HTTP handlers; `app/schemas.py` — request/response models; `app/dependencies.py` — `Conn`, `Cache`, `Source`
+- `db/` — `schema.sql`, `init_db()`, `connect()`, `transaction()`
+
+Rules for new code (e.g. chat):
+- Call `execute_trade()` and then `sync_tracked_ticker()`, so prices are tracked for exactly the watchlist plus open positions. The watchlist functions sync by themselves
+- `execute_trade()` opens its own transaction, so don't call it inside another
+- Make handlers `async`: the market data source must be called on the event loop
+- API tests use the fixtures in `tests/api/conftest.py`, which price every ticker at $100
+
 ## Market Data API
 
 The market data subsystem lives in `app/market/`. Use these imports:
