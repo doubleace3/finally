@@ -1,6 +1,8 @@
 """Tests for GBMSimulator."""
 
-from app.market.seed_prices import SEED_PRICES
+import numpy as np
+
+from app.market.seed_prices import SEED_PRICES, TICKER_PARAMS
 from app.market.simulator import GBMSimulator
 
 
@@ -52,12 +54,67 @@ class TestGBMSimulator:
         sim = GBMSimulator(tickers=["AAPL"])
         sim.remove_ticker("NOPE")  # Should not raise
 
-    def test_unknown_ticker_gets_random_seed_price(self):
-        """Test that unknown tickers get random seed prices."""
-        sim = GBMSimulator(tickers=["ZZZZ"])
-        price = sim.get_price("ZZZZ")
-        assert price is not None
-        assert 50.0 <= price <= 300.0
+    def test_unknown_ticker_seed_is_deterministic(self):
+        """Test that an unknown ticker gets the same plausible seed every time."""
+        price = GBMSimulator(tickers=["ZZZZ"]).get_price("ZZZZ")
+        assert 20.0 <= price <= 400.0
+        assert GBMSimulator(tickers=["ZZZZ"]).get_price("ZZZZ") == price
+        assert GBMSimulator(tickers=["ZZZY"]).get_price("ZZZY") != price
+
+    def test_seeded_rng_is_reproducible(self):
+        """Test that the same seed gives the same price path, events included."""
+
+        def path() -> list[dict[str, float]]:
+            rng = np.random.default_rng(42)
+            sim = GBMSimulator(tickers=["AAPL", "V"], event_probability=0.1, rng=rng)
+            return [sim.step() for _ in range(100)]
+
+        assert path() == path()
+
+    def test_reference_price_is_constant(self):
+        """Test that the daily-change baseline is the initial price."""
+        sim = GBMSimulator(tickers=["AAPL"], event_probability=1.0)
+        for _ in range(10):
+            sim.step()
+        assert sim.reference_price("AAPL") == SEED_PRICES["AAPL"]
+        sim.remove_ticker("AAPL")
+        assert sim.reference_price("AAPL") is None
+
+    def test_events_move_price_two_to_five_percent(self):
+        """Test the size of shocks relative to the pure GBM path."""
+        sim = GBMSimulator(tickers=["AAPL"], event_probability=1.0, rng=np.random.default_rng(42))
+        for _ in range(200):
+            before = sim.get_price("AAPL")
+            sim.step()
+            assert 0.018 < abs(sim.get_price("AAPL") / before - 1) < 0.052
+
+    def test_volatility_and_correlation_of_default_tickers(self):
+        """Test that all ten default tickers show the configured statistics."""
+        tickers = list(SEED_PRICES)
+        sim = GBMSimulator(tickers, event_probability=0.0, rng=np.random.default_rng(42))
+        prices = []
+        for _ in range(20_000):
+            sim.step()
+            prices.append([sim.get_price(t) for t in tickers])
+        returns = np.diff(np.log(prices), axis=0)
+
+        expected = [TICKER_PARAMS[t]["sigma"] * GBMSimulator.DEFAULT_DT**0.5 for t in tickers]
+        np.testing.assert_allclose(returns.std(axis=0), expected, rtol=0.05)
+
+        corr = np.corrcoef(returns.T)
+        for a, b, rho in [
+            ("AAPL", "MSFT", 0.6),
+            ("JPM", "V", 0.5),
+            ("AAPL", "JPM", 0.3),
+            ("TSLA", "NVDA", 0.3),
+        ]:
+            assert abs(corr[tickers.index(a), tickers.index(b)] - rho) < 0.05
+
+    def test_inconsistent_correlations_do_not_crash(self, monkeypatch):
+        """Test the fallback for a correlation matrix that isn't positive definite."""
+        monkeypatch.setattr("app.market.simulator.INTRA_TECH_CORR", -0.9)
+        sim = GBMSimulator(tickers=["AAPL", "MSFT", "GOOGL"])
+        assert all(price > 0 for price in sim.step().values())
 
     def test_empty_step(self):
         """Test stepping with no tickers."""

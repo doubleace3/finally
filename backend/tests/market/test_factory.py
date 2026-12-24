@@ -3,6 +3,8 @@
 import os
 from unittest.mock import patch
 
+import pytest
+
 from app.market.cache import PriceCache
 from app.market.factory import create_market_data_source
 from app.market.massive_client import MassiveDataSource
@@ -77,3 +79,21 @@ class TestFactory:
 
         assert isinstance(source, MassiveDataSource)
         assert source._cache is cache
+
+    @pytest.mark.parametrize(
+        ("env", "interval", "mode"),
+        [
+            ({}, 15.0, "snapshot"),
+            ({"MASSIVE_POLL_INTERVAL": "3", "MASSIVE_MODE": "EOD"}, 3.0, "eod"),
+            ({"MASSIVE_POLL_INTERVAL": "abc", "MASSIVE_MODE": "bogus"}, 15.0, "snapshot"),
+            ({"MASSIVE_POLL_INTERVAL": "0"}, 15.0, "snapshot"),
+            ({"MASSIVE_POLL_INTERVAL": "nan"}, 15.0, "snapshot"),
+        ],
+    )
+    def test_massive_settings(self, env, interval, mode):
+        """Test the optional Massive settings, including invalid values."""
+        with patch.dict(os.environ, {"MASSIVE_API_KEY": "test-key", **env}, clear=True):
+            source = create_market_data_source(PriceCache())
+
+        assert source._interval == interval
+        assert source.status()["mode"] == mode

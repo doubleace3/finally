@@ -136,3 +136,27 @@ class TestSimulatorDataSource:
         # Just verify it starts and stops cleanly
         await asyncio.sleep(0.2)
         await source.stop()
+
+    async def test_tickers_are_normalized(self):
+        """Test that the simulator treats ticker case and whitespace like Massive does."""
+        cache = PriceCache()
+        source = SimulatorDataSource(price_cache=cache)
+        await source.start([" aapl "])
+        await source.add_ticker("tsla")
+        assert source.get_tickers() == ["AAPL", "TSLA"]
+        await source.remove_ticker("tsla ")
+        assert "TSLA" not in cache
+        await source.stop()
+
+    async def test_reference_price_reaches_cache(self):
+        """Test that the daily-change baseline is the seed price."""
+        cache = PriceCache()
+        source = SimulatorDataSource(cache, update_interval=0.01, event_probability=1.0, seed=1)
+        await source.start(["AAPL"])
+        await asyncio.sleep(0.05)
+        await source.stop()
+
+        update = cache.get("AAPL")
+        assert update.reference_price == 190.00
+        assert update.day_change != 0
+        assert source.status() == {"source": "simulator"}

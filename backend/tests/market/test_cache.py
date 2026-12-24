@@ -1,5 +1,7 @@
 """Tests for PriceCache."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 from app.market.cache import PriceCache
 
 
@@ -101,3 +103,46 @@ class TestPriceCache:
         cache = PriceCache()
         update = cache.update("AAPL", 190.12345)
         assert update.price == 190.12
+
+    def test_zero_timestamp_is_kept(self):
+        """Test that a timestamp of 0 is not replaced with the current time."""
+        assert PriceCache().update("AAPL", 190.00, timestamp=0.0).timestamp == 0.0
+
+    def test_reference_price_defaults_to_first_price(self):
+        """Test that the baseline is the first price seen, and is carried over."""
+        cache = PriceCache()
+        cache.update("AAPL", 190.00)
+        update = cache.update("AAPL", 195.00)
+        assert update.reference_price == 190.00
+        assert update.day_change == 5.00
+
+    def test_reference_price_supplied(self):
+        """Test that a supplied baseline replaces the old one and then sticks."""
+        cache = PriceCache()
+        cache.update("AAPL", 190.00)
+        cache.update("AAPL", 191.00, reference_price=188.00)
+        assert cache.update("AAPL", 192.00).reference_price == 188.00
+
+    def test_remove_bumps_version(self):
+        """Test that removal is visible to SSE clients, but only if it did something."""
+        cache = PriceCache()
+        cache.update("AAPL", 190.00)
+        version = cache.version
+        cache.remove("AAPL")
+        assert cache.version == version + 1
+        cache.remove("AAPL")
+        assert cache.version == version + 1
+
+    def test_concurrent_updates(self):
+        """Test that no update is lost when several threads write."""
+        cache = PriceCache()
+
+        def write(ticker: str) -> None:
+            for i in range(2000):
+                cache.update(ticker, 100.0 + i)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(write, ["AAPL", "V", "AAPL", "V"]))
+
+        assert cache.version == 8000
+        assert len(cache) == 2

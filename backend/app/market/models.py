@@ -14,6 +14,7 @@ class PriceUpdate:
     price: float
     previous_price: float
     timestamp: float = field(default_factory=time.time)  # Unix seconds
+    reference_price: float = field(kw_only=True)  # Baseline for the daily change
 
     @property
     def change(self) -> float:
@@ -36,6 +37,18 @@ class PriceUpdate:
             return "down"
         return "flat"
 
+    @property
+    def day_change(self) -> float:
+        """Absolute price change from the reference price."""
+        return round(self.price - self.reference_price, 4)
+
+    @property
+    def day_change_percent(self) -> float:
+        """Percentage change from the reference price."""
+        if self.reference_price == 0:
+            return 0.0
+        return round((self.price - self.reference_price) / self.reference_price * 100, 4)
+
     def to_dict(self) -> dict:
         """Serialize for JSON / SSE transmission."""
         return {
@@ -43,7 +56,10 @@ class PriceUpdate:
             "price": self.price,
             "previous_price": self.previous_price,
             "timestamp": self.timestamp,
+            "reference_price": self.reference_price,
             "change": self.change,
             "change_percent": self.change_percent,
             "direction": self.direction,
+            "day_change": self.day_change,
+            "day_change_percent": self.day_change_percent,
         }

@@ -14,6 +14,7 @@ FastAPI backend for the FinAlly AI Trading Workstation.
     - `factory.py` - Data source factory
     - `stream.py` - SSE streaming endpoint
     - `seed_prices.py` - Default ticker prices and parameters
+    - `tickers.py` - Ticker symbol normalization
 
 - `tests/` - Unit and integration tests
   - `market/` - Market data tests
