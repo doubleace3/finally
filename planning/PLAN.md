@@ -254,7 +254,8 @@ All stored timestamps are ISO-8601 UTC, written by the backend.
 
 ### Trading Rules
 
-- Quantities are rounded to 4 decimal places and must be positive after rounding. Money is rounded to 2 decimal places
+- Quantities are rounded to 4 decimal places and must be positive after rounding. Money is rounded to 2 decimal places, except `avg_cost`, which the API returns with 4
+- A buy whose cost rounds to $0.00 is rejected
 - Trades fill at the cached price at the moment of execution
 - A buy sets `avg_cost` to the weighted average, stored unrounded. A sell leaves it unchanged
 - When a position's quantity reaches zero (`<= 1e-9`), its row is deleted. A later re-buy starts fresh
