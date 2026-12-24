@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
 
 class MarketDataSource(ABC):
@@ -20,7 +21,12 @@ class MarketDataSource(ABC):
         await source.remove_ticker("GOOGL")
         # ... app shutting down ...
         await source.stop()
+
+    Callers normalize tickers with normalize_ticker() first. A ticker the
+    provider doesn't know never appears in the cache.
     """
+
+    name: str  # "simulator" or "massive"; shown in health checks and logs
 
     @abstractmethod
     async def start(self, tickers: list[str]) -> None:
@@ -55,3 +61,7 @@ class MarketDataSource(ABC):
     @abstractmethod
     def get_tickers(self) -> list[str]:
         """Return the current list of actively tracked tickers."""
+
+    def status(self) -> dict[str, Any]:
+        """Diagnostics for the health endpoint."""
+        return {"source": self.name}

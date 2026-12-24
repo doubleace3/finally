@@ -88,12 +88,11 @@ GET /v2/snapshot/locale/us/markets/stocks/tickers?tickers=AAPL,MSFT,TSLA
 
 ```python
 from massive import RESTClient
-from massive.rest.models import SnapshotMarketType
 
 client = RESTClient(api_key="...")  # or RESTClient() with MASSIVE_API_KEY set
 
 snaps = client.get_snapshot_all(
-    market_type=SnapshotMarketType.STOCKS,   # or "stocks"
+    market_type="stocks",                    # NOT SnapshotMarketType.STOCKS, see below
     tickers=["AAPL", "MSFT", "TSLA"],        # list is joined with commas by the client
 )
 for s in snaps:                              # list[TickerSnapshot]
@@ -109,6 +108,8 @@ for s in snaps:                              # list[TickerSnapshot]
 
 - `Agg`: `open, high, low, close, volume, vwap, timestamp, transactions, otc`
 - `LastTrade`: `ticker, price, size, exchange, conditions, id, sip_timestamp, participant_timestamp, trf_timestamp, sequence_number, tape, trf_id, correction`
+
+> ⚠️ **Pass `"stocks"`, not `SnapshotMarketType.STOCKS`.** The client (checked in 2.2.0) formats the enum into the URL and requests `/locale/global/markets/SnapshotMarketType.STOCKS/`, which doesn't exist.
 
 > ⚠️ **`LastTrade` has no `.timestamp` attribute.** Use `sip_timestamp`, which is in nanoseconds. Any of the nested objects can be `None` (e.g. `lastTrade` is omitted if your plan lacks trades, or before the first trade of the day). Access them defensively.
 

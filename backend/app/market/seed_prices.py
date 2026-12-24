@@ -1,5 +1,7 @@
 """Seed prices and per-ticker parameters for the market simulator."""
 
+import hashlib
+
 # Realistic starting prices for the default watchlist (as of project creation)
 SEED_PRICES: dict[str, float] = {
     "AAPL": 190.00,
@@ -45,3 +47,14 @@ INTRA_TECH_CORR = 0.6  # Tech stocks move together
 INTRA_FINANCE_CORR = 0.5  # Finance stocks move together
 CROSS_GROUP_CORR = 0.3  # Between sectors / unknown tickers
 TSLA_CORR = 0.3  # TSLA does its own thing
+
+
+def synthetic_seed_price(ticker: str) -> float:
+    """Seed price ($20-$400) for a ticker not in SEED_PRICES.
+
+    Derived from the symbol, so re-adding a ticker or restarting the backend
+    doesn't give it an unrelated price.
+    """
+    digest = hashlib.sha256(ticker.encode()).digest()
+    fraction = int.from_bytes(digest[:4], "big") / 2**32
+    return round(20 + fraction * 380, 2)

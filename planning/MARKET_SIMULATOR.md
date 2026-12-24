@@ -233,7 +233,7 @@ All tests use `GBMSimulator(..., rng=np.random.default_rng(42))` for determinism
 | Cholesky guard | A non-PD matrix injected via patched constants doesn't raise |
 | Data source | `start()` populates the cache before returning; after `stop()` the cache version stops changing; `add_ticker` is priced immediately |
 
-## 10. Change list against the current implementation
+## 10. Change list (1–4 implemented 2026-12-24; optional 5–6 not done)
 
 | # | Change | Why |
 |---|---|---|

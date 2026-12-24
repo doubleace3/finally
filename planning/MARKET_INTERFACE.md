@@ -2,7 +2,7 @@
 
 *Design doc for `backend/app/market/`. Inputs: `PLAN.md` §6 and §13, `MASSIVE_API.md` (provider research), `MARKET_SIMULATOR.md` (simulator internals). Written 2026-11-27.*
 
-A first implementation of this package already exists in `backend/app/market/`. This document is the **contract**. It keeps the existing shape (abstract source → shared cache → readers) and specifies a short list of changes (§9), several of which fix real bugs found during the Massive API research.
+A first implementation of this package already exists in `backend/app/market/`. This document is the **contract**. It keeps the original shape (abstract source → shared cache → readers). The changes listed in §9 were all implemented on 2026-12-24, so "current code bug" notes below describe the code before that date.
 
 ---
 
@@ -395,7 +395,7 @@ data: {"AAPL":{"ticker":"AAPL","price":190.52,"previous_price":190.48,"timestamp
 
 ---
 
-## 9. Change list against the current implementation
+## 9. Change list (all implemented 2026-12-24)
 
 | # | Change | Why | Size |
 |---|---|---|---|
@@ -410,4 +410,4 @@ data: {"AAPL":{"ticker":"AAPL","price":190.52,"previous_price":190.48,"timestamp
 | 9 | `MASSIVE_POLL_INTERVAL`, `MASSIVE_MODE` env knobs in the factory | Tier-appropriate cadence without code edits | XS |
 | 10 | Simulator: seedable RNG, deterministic unknown-ticker seeds, Cholesky guard | See `MARKET_SIMULATOR.md` §10 | S |
 
-Items 1–3 are bugs and should be done before any real-data testing. The rest can land with the backend API work.
+Also fixed: the snapshot request passed an enum that the client formatted into an invalid URL (`MASSIVE_API.md` §2.1), and a ticker removed while a poll was in flight reappeared in the cache.
