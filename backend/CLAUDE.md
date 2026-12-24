@@ -20,10 +20,12 @@ The shutdown timeout matters: without it, uvicorn waits for open SSE streams to 
 - `app/main.py` — `create_app()` wires everything together; its lifespan initializes the database, starts the market data source and records portfolio snapshots
 - `app/portfolio.py` — valuation, `execute_trade()`, history. Raises `TradeError` with a user-facing message (HTTP 400)
 - `app/watchlist.py` — watchlist changes and `sync_tracked_ticker()`
+- `app/chat.py` — `handle_message()`: builds the prompt, calls the LLM, executes its actions and stores the conversation
+- `app/llm.py` — the structured reply model, `call_llm()` (LiteLLM → OpenRouter → Cerebras) and `mock_llm()` (`LLM_MOCK=true`). Tests inject their own with `create_app(..., llm=...)`
 - `app/routes/` — thin HTTP handlers; `app/schemas.py` — request/response models; `app/dependencies.py` — `Conn`, `Cache`, `Source`
 - `db/` — `schema.sql`, `init_db()`, `connect()`, `transaction()`
 
-Rules for new code (e.g. chat):
+Rules for new code:
 - Call `execute_trade()` and then `sync_tracked_ticker()`, so prices are tracked for exactly the watchlist plus open positions. The watchlist functions sync by themselves
 - `execute_trade()` opens its own transaction, so don't call it inside another
 - Make handlers `async`: the market data source must be called on the event loop

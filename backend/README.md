@@ -8,7 +8,8 @@ FastAPI backend for the FinAlly AI Trading Workstation.
 
 - `app/` - Application code
   - `main.py` - App factory and startup/shutdown
-  - `portfolio.py`, `watchlist.py` - Business logic
+  - `portfolio.py`, `watchlist.py`, `chat.py` - Business logic
+  - `llm.py` - LLM client and mock
   - `routes/` - HTTP endpoints
   - `schemas.py` - Request and response models
   - `market/` - Market data subsystem
@@ -48,6 +49,8 @@ uv run pytest -v
 ## Environment Variables
 
 - `MASSIVE_API_KEY` - Optional. If set, use real market data from Massive API. If not set, use the built-in simulator.
+- `OPENROUTER_API_KEY` - Required for AI chat, unless `LLM_MOCK` is `true`.
+- `LLM_MOCK` - Optional. `true` returns fixed chat replies for testing.
 - `DB_PATH` - Optional. SQLite file location, `db/finally.db` in the project root by default.
 
 ## Development

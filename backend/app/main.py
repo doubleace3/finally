@@ -13,10 +13,13 @@ import os
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
+import truststore
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.chat import ChatError
+from app.llm import Llm, create_llm
 from app.market import (
     InvalidTickerError,
     MarketDataSource,
@@ -25,7 +28,7 @@ from app.market import (
     create_stream_router,
 )
 from app.portfolio import TradeError, record_snapshot
-from app.routes import portfolio, system, watchlist
+from app.routes import chat, portfolio, system, watchlist
 from app.watchlist import get_tracked_tickers
 from db import connect, init_db
 
@@ -37,6 +40,9 @@ SNAPSHOT_INTERVAL = 30.0
 
 def create_app_from_env() -> FastAPI:
     """Create the app from environment variables and the project's .env file."""
+    # Verify HTTPS with the operating system's certificates instead of Python's bundled
+    # list, which breaks behind antivirus software and proxies that inspect traffic.
+    truststore.inject_into_ssl()
     load_dotenv(PROJECT_ROOT / ".env")  # Doesn't override variables that are already set
     db_path = os.environ.get("DB_PATH", "").strip() or PROJECT_ROOT / "db" / "finally.db"
     return create_app(Path(db_path))
@@ -46,7 +52,9 @@ def create_app(
     db_path: Path,
     create_source: Callable[[PriceCache], MarketDataSource] = create_market_data_source,
     snapshot_interval: float = SNAPSHOT_INTERVAL,
+    llm: Llm | None = None,
 ) -> FastAPI:
+    """Create the app. The LLM defaults to the one selected by LLM_MOCK."""
     cache = PriceCache()
     source = create_source(cache)
 
@@ -70,12 +78,15 @@ def create_app(
     app.state.db_path = db_path
     app.state.price_cache = cache
     app.state.market_source = source
+    app.state.llm = llm or create_llm()
 
     app.add_exception_handler(InvalidTickerError, _bad_request)
     app.add_exception_handler(TradeError, _bad_request)
+    app.add_exception_handler(ChatError, _bad_request)
     app.include_router(create_stream_router(cache))
     app.include_router(portfolio.router)
     app.include_router(watchlist.router)
+    app.include_router(chat.router)
     app.include_router(system.router)
     return app
 

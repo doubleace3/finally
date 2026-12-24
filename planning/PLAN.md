@@ -412,6 +412,8 @@ If an action fails validation (e.g., insufficient cash), its error is included i
 
 If the LLM call fails, times out (30 seconds) or returns malformed JSON, nothing is executed. The endpoint returns 200 with a friendly assistant message and empty `actions`, and both messages are stored.
 
+An empty message, or one longer than 4000 characters, is rejected with 400.
+
 ### System Prompt Guidance
 
 The LLM should be prompted as "FinAlly, an AI trading assistant" with instructions to:
