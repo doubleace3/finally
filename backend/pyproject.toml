@@ -11,6 +11,9 @@ dependencies = [
     "massive>=1.0.0",
     "rich>=13.0.0",
     "python-dotenv>=1.0.0",
+    "litellm>=1.115.0",
+    "pydantic>=2.12.5",
+    "truststore>=0.10.0",
 ]
 
 [project.optional-dependencies]

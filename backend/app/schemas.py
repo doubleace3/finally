@@ -65,3 +65,38 @@ class WatchlistItem(BaseModel):
     previous_price: float | None = None
     day_change_percent: float | None = None
     direction: str | None = None
+
+
+ActionStatus = Literal["executed", "failed"]
+
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+class TradeResult(BaseModel):
+    ticker: str
+    side: Side
+    quantity: float
+    price: float | None = None
+    status: ActionStatus
+    error: str | None = None
+
+
+class WatchlistResult(BaseModel):
+    ticker: str
+    action: Literal["add", "remove"]
+    status: ActionStatus
+    error: str | None = None
+
+
+class ChatActions(BaseModel):
+    """Outcome of every action the assistant took. Also stored with its message."""
+
+    trades: list[TradeResult] = []
+    watchlist_changes: list[WatchlistResult] = []
+
+
+class ChatResponse(BaseModel):
+    message: str
+    actions: ChatActions
